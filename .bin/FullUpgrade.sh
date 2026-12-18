@@ -617,12 +617,19 @@ update_flatpak() {
         return 0
     fi
 
-    log_info "Updating Flatpak packages..."
-    flatpak update -y || true
+    # System-wide installs need root: as a plain user, polkit denies the
+    # Deploy/GetRevokefsFd operations when no auth agent is available
+    # (SSH, bare terminal), which makes `flatpak update -y` fail silently.
+    log_info "Updating Flatpak packages (system)..."
+    sudo flatpak update --system -y || log_error "System flatpak update finished with errors"
+
+    log_info "Updating Flatpak packages (user)..."
+    flatpak update --user -y || log_error "User flatpak update finished with errors"
 
     if ask_yes_no "Remove unused Flatpak runtimes?" "N"; then
         log_info "Removing unused Flatpak runtimes..."
-        flatpak uninstall --unused -y || true
+        sudo flatpak uninstall --system --unused -y || true
+        flatpak uninstall --user --unused -y || true
     fi
 
     # Check flatpak checksums and remove .removed flatpaks
@@ -670,12 +677,6 @@ update_yazi() {
         return 0
     fi
     zsh -ic "ya pkg upgrade" || true
-
-    # NOTE: `yazi -- --debug` treats "--debug" as a path and opens the TUI,
-    # blocking the script. The flag must come before any `--`.
-    if ask_yes_no "Print yazi debug info?" "N"; then
-        zsh -ic "yazi --debug" || true
-    fi
 }
 
 #============================================================
